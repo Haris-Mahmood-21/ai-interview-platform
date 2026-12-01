@@ -38,6 +38,9 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      args:
+        UV_DEFAULT_INDEX: ${UV_DEFAULT_INDEX:-https://pypi.org/simple}
+        DEBIAN_MIRROR: ${DEBIAN_MIRROR:-deb.debian.org}
     container_name: interview_backend
     restart: unless-stopped
     env_file:

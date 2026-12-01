@@ -22,7 +22,7 @@ const CODE_STEPS = [
 const GENERATE_STEPS = [
   "Reading your profile",
   "Selecting relevant topics",
-  "Generating questions with Gemini",
+  "Generating questions with OpenAI",
   "Preparing your interview",
 ];
 

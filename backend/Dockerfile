@@ -1,36 +1,68 @@
-FROM python:3.11-slim
+# syntax=docker/dockerfile:1
+
+FROM python:3.11-slim AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    POETRY_VERSION=2.4.1 \
-    POETRY_VIRTUALENVS_CREATE=false \
-    POETRY_NO_INTERACTION=1 \
+    VIRTUAL_ENV=/opt/venv \
+    PATH="/opt/venv/bin:$PATH" \
+    UV_LINK_MODE=copy
+
+ARG UV_DEFAULT_INDEX=https://pypi.org/simple
+ENV UV_DEFAULT_INDEX=${UV_DEFAULT_INDEX} \
+    PIP_INDEX_URL=${UV_DEFAULT_INDEX}
+
+WORKDIR /app
+
+# Copy uv binary directly (~1s instead of pip installing Poetry)
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+
+# Create isolated virtualenv (--seed includes pip for `spacy download`)
+RUN uv venv --seed /opt/venv
+
+# Pre-install CPU-only PyTorch from PyTorch's fast CDN (avoids 2-3GB CUDA bloat)
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3.0"
+
+# Install project dependencies directly from pyproject.toml with persistent wheel cache
+COPY pyproject.toml ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv pip install -r pyproject.toml
+
+# Pre-download spaCy model and SentenceTransformer model (cached across rebuilds)
+RUN --mount=type=cache,target=/root/.cache/pip \
+    python -m spacy download en_core_web_sm
+
+RUN --mount=type=cache,target=/tmp/hf-cache \
+    HF_HOME=/tmp/hf-cache python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')" && \
+    mkdir -p /app/.cache/huggingface && \
+    cp -r /tmp/hf-cache/. /app/.cache/huggingface/
+
+# Final slim runtime image (no gcc, no uv, no build caches)
+FROM python:3.11-slim AS runner
+
+ARG DEBIAN_MIRROR=deb.debian.org
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    VIRTUAL_ENV=/opt/venv \
+    PATH="/opt/venv/bin:$PATH" \
     HF_HOME=/app/.cache/huggingface
 
 WORKDIR /app
 
-# Install system dependencies required for psycopg2, PyMuPDF, and healthchecks
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    libpq-dev \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    sed -i "s|deb.debian.org|${DEBIAN_MIRROR}|g" /etc/apt/sources.list.d/debian.sources 2>/dev/null || true; \
+    sed -i "s|deb.debian.org|${DEBIAN_MIRROR}|g" /etc/apt/sources.list 2>/dev/null || true; \
+    apt-get update && apt-get install -y --no-install-recommends \
     curl \
-    && rm -rf /var/lib/apt/lists/*
+    libpq5
 
-# Install Poetry
-RUN pip install --no-cache-dir "poetry==${POETRY_VERSION}"
-
-# Install Python dependencies first (cached layer)
-COPY pyproject.toml poetry.lock ./
-RUN poetry install --only main --no-root --no-ansi
-
-# Pre-download spaCy and SentenceTransformer models into the image
-RUN python -m spacy download en_core_web_sm && \
-    python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')"
-
-# Copy backend application source
+COPY --from=builder /opt/venv /opt/venv
+COPY --from=builder /app/.cache/huggingface /app/.cache/huggingface
 COPY . .
 
-# Ensure upload directory exists and entrypoint is executable
 RUN mkdir -p /app/uploads && chmod +x /app/entrypoint.sh
 
 EXPOSE 8000

@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.models.attempt import Attempt
 from app.models.generated_paper import GeneratedPaper
 from app.models.resume_profile import ResumeProfile
-from app.services.gemini_client import call_gemini
+from app.services.openai_client import call_openai
 
 CODING_COUNT = 2
 THEORY_COUNT = 3
@@ -51,7 +51,7 @@ def get_user_difficulty(db: Session, user_id: int, category: str) -> str:
 def get_already_seen_questions(db: Session, user_id: int) -> list[str]:
     """
     Return a list of question texts the user has already been asked.
-    Used to tell Gemini what NOT to generate.
+    Used to tell OpenAI what NOT to generate.
     """
     papers = (
         db.query(GeneratedPaper)
@@ -143,25 +143,27 @@ Requirements for theory questions:
 - Should be answerable in 3-5 sentences by a junior engineer
 - Set "test_cases" to null
 
-Return ONLY a valid JSON array. No markdown, no explanation, no code blocks:
-[
-  {{
-    "type": "coding",
-    "difficulty": "{difficulty}",
-    "question_text": "full question description specifying function name and signature",
-    "test_cases": [
-      {{"input": "nums = [1, 2, 3]\\nprint(solutionFunc(nums))", "expected": "6"}},
-      {{"input": "nums = []\\nprint(solutionFunc(nums))", "expected": "0"}},
-      {{"input": "nums = [5]\\nprint(solutionFunc(nums))", "expected": "5"}}
-    ]
-  }},
-  {{
-    "type": "theory",
-    "difficulty": "{difficulty}",
-    "question_text": "conceptual question",
-    "test_cases": null
-  }}
-]"""
+Return ONLY a valid JSON object with a "questions" key containing the array of questions. No markdown, no explanation, no code blocks:
+{{
+  "questions": [
+    {{
+      "type": "coding",
+      "difficulty": "{difficulty}",
+      "question_text": "full question description specifying function name and signature",
+      "test_cases": [
+        {{"input": "nums = [1, 2, 3]\\nprint(solutionFunc(nums))", "expected": "6"}},
+        {{"input": "nums = []\\nprint(solutionFunc(nums))", "expected": "0"}},
+        {{"input": "nums = [5]\\nprint(solutionFunc(nums))", "expected": "5"}}
+      ]
+    }},
+    {{
+      "type": "theory",
+      "difficulty": "{difficulty}",
+      "question_text": "conceptual question",
+      "test_cases": null
+    }}
+  ]
+}}"""
 
 
 def generate_questions_with_llm(
@@ -171,7 +173,7 @@ def generate_questions_with_llm(
     mode: str,
 ) -> tuple[list[dict], str]:
     """
-    Core function: ask Gemini to generate a full interview paper.
+    Core function: ask OpenAI to generate a full interview paper.
     Returns a validated list of question dicts.
     """
     # Determine difficulty from past performance
@@ -202,10 +204,10 @@ def generate_questions_with_llm(
         mode=mode,
     )
 
-    raw = call_gemini(
+    raw = call_openai(
         prompt,
-        max_output_tokens=8192,
-        response_mime_type="application/json",
+        max_tokens=8192,
+        json_mode=True,
     )
 
     # Parse and validate
@@ -222,19 +224,37 @@ def generate_questions_with_llm(
 
 def parse_and_validate_questions(raw: str, difficulty: str) -> list[dict]:
     """
-    Parse Gemini response into validated question list.
-    Handles common formatting issues and markdown wrappers.
+    Parse OpenAI response into validated question list.
+    Handles JSON objects ({"questions": [...]}) and raw arrays ([...]),
+    as well as common formatting issues and markdown wrappers.
     """
     try:
         clean = re.sub(r"```json|```", "", raw).strip()
 
-        # If wrapped or preceded by extra text, isolate the JSON array
-        start = clean.find("[")
-        end = clean.rfind("]")
-        if start != -1 and end != -1 and end > start:
-            clean = clean[start : end + 1]
+        try:
+            data = json.loads(clean)
+        except json.JSONDecodeError:
+            obj_start, obj_end = clean.find("{"), clean.rfind("}")
+            arr_start, arr_end = clean.find("["), clean.rfind("]")
 
-        data = json.loads(clean)
+            has_obj = obj_start != -1 and obj_end > obj_start
+            has_arr = arr_start != -1 and arr_end > arr_start
+
+            if has_obj and (not has_arr or obj_start < arr_start):
+                clean = clean[obj_start : obj_end + 1]
+            elif has_arr:
+                clean = clean[arr_start : arr_end + 1]
+
+            data = json.loads(clean)
+
+        if isinstance(data, dict):
+            if isinstance(data.get("questions"), list):
+                data = data["questions"]
+            else:
+                data = next(
+                    (v for v in data.values() if isinstance(v, list)),
+                    [],
+                )
 
         if not isinstance(data, list):
             return []
@@ -336,7 +356,7 @@ def get_resume_paper(
             "Could not extract enough information from your resume."
         )
 
-    # If no category provided, let Gemini decide
+    # If no category provided, infer domain from profile
     if not category:
         category = infer_domain_from_profile(skills, projects)
 
@@ -396,7 +416,7 @@ def infer_domain_from_profile(
     """
     Pick the most relevant domain based on resume keywords.
 
-    This used to make an extra Gemini call just to choose one of 4 fixed
+    This used to make an extra LLM call just to choose one of 4 fixed
     categories — replaced with simple keyword matching so paper generation
     doesn't pay for a second round-trip to the LLM.
     """

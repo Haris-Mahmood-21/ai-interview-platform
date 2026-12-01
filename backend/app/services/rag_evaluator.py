@@ -1,7 +1,7 @@
 import json
 import re
 
-from app.services.gemini_client import call_gemini
+from app.services.openai_client import call_openai
 from app.services.retriever import retrieve_context
 
 DOMAIN_MAP = {
@@ -94,7 +94,7 @@ def evaluate_theory_answer(
     Full RAG evaluation pipeline:
     1. Retrieve relevant context from ChromaDB
     2. Build structured prompt
-    3. Call Gemini
+    3. Call OpenAI
     4. Parse and return JSON response
     """
 
@@ -111,11 +111,11 @@ def evaluate_theory_answer(
     # Step 2: Build prompt
     prompt = build_evaluation_prompt(question, user_answer, context_chunks)
 
-    # Step 3: Call Gemini
-    raw_response = call_gemini(
+    # Step 3: Call OpenAI
+    raw_response = call_openai(
         prompt,
-        max_output_tokens=4096,
-        response_mime_type="application/json",
+        max_tokens=4096,
+        json_mode=True,
     )
 
     # Step 4: Parse JSON response
@@ -123,7 +123,7 @@ def evaluate_theory_answer(
 
 
 def parse_evaluation_response(raw: str) -> dict:
-    """Parse Gemini's JSON response, with fallback on failure."""
+    """Parse OpenAI's JSON response, with fallback on failure."""
     try:
         # Strip any accidental markdown code fences
         clean = re.sub(r"```json|```", "", raw).strip()

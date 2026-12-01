@@ -31,13 +31,13 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"Failed to warm ChromaDB connection: {e}")
 
-    # Warm the Gemini model instance
+    # Warm the OpenAI client instance
     try:
-        from app.services.gemini_client import get_gemini_model
-        get_gemini_model()
-        logger.info("Gemini model instance preloaded")
+        from app.services.openai_client import get_openai_client
+        get_openai_client()
+        logger.info("OpenAI client instance preloaded")
     except Exception as e:
-        logger.warning(f"Failed to preload Gemini model: {e}")
+        logger.warning(f"Failed to preload OpenAI client: {e}")
 
     yield
 

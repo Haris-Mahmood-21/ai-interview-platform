@@ -2,7 +2,7 @@
 
 The client-side web application for **AI Interview Platform**, a technical interview practice platform built for FYP presentation and real-world mock interview preparation.
 
-Candidates can configure interviews by domain (DSA, OOP, ML, React) or tailored to their uploaded resume, write Python solutions in a custom dark Monaco editor with instant Judge0 test evaluation, answer conceptual theory questions graded by Gemini + RAG across 4 rubric dimensions, review their performance on a dedicated summary debrief page, and track long-term progress on their personal dashboard.
+Candidates can configure interviews by domain (DSA, OOP, ML, React) or tailored to their uploaded resume, write Python solutions in a custom dark Monaco editor with instant Judge0 test evaluation, answer conceptual theory questions graded by OpenAI + RAG across 4 rubric dimensions, review their performance on a dedicated summary debrief page, and track long-term progress on their personal dashboard.
 
 ---
 

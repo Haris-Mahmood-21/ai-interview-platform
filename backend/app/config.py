@@ -21,7 +21,8 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
     # External APIs
-    GEMINI_API_KEY: str = ""
+    OPENAI_API_KEY: str = ""
+    OPENAI_MODEL: str = "gpt-4.1-mini"
     JUDGE0_API_KEY: str = ""
     JUDGE0_BASE_URL: str = "https://judge0-ce.p.rapidapi.com"
     JUDGE0_PYTHON_LANGUAGE_ID: int = 71

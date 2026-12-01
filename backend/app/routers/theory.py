@@ -79,7 +79,7 @@ def evaluate_theory(
 
     should_check, _ = should_ask_followup(evaluation)
 
-    # Follow-ups are now generated in the same Gemini call as the evaluation
+    # Follow-ups are now generated in the same OpenAI call as the evaluation
     followups = evaluation.get("followups", [])
     # Sanitize: ensure it's a list of strings
     if not isinstance(followups, list):

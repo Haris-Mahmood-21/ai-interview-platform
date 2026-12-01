@@ -407,7 +407,7 @@ export default function InterviewSummaryPage() {
               </div>
             </div>
           ) : (
-            <p className="text-xs text-muted-foreground">Evaluated by Gemini AI based on clarity, depth, and conceptual precision.</p>
+            <p className="text-xs text-muted-foreground">Evaluated by OpenAI based on clarity, depth, and conceptual precision.</p>
           )}
         </div>
       </div>

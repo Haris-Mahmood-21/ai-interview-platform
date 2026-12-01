@@ -527,8 +527,8 @@ export default function ConfigPage() {
             {mode === "resume" && (
               <p className="mt-3 text-sm text-muted-foreground">
                 {category
-                  ? "You selected a domain. Gemini will focus the questions on it."
-                  : "No domain selected. Gemini will pick the best one from your resume."}
+                  ? "You selected a domain. OpenAI will focus the questions on it."
+                  : "No domain selected. OpenAI will pick the best one from your resume."}
               </p>
             )}
           </section>

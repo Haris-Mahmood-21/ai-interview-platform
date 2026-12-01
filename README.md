@@ -2,7 +2,7 @@
 
 An enterprise-grade, AI-powered technical interview preparation platform that simulates real-world technical interviews using Large Language Models (LLMs), Retrieval-Augmented Generation (RAG), and real-time code execution.
 
-Built with a high-performance **FastAPI** backend and an engaging, presentation-ready **Next.js 16** (App Router) frontend, the platform leverages **Google Gemini**, **ChromaDB**, **PostgreSQL**, and **Judge0** to provide adaptive, domain-specific interview simulations.
+Built with a high-performance **FastAPI** backend and an engaging, presentation-ready **Next.js 16** (App Router) frontend, the platform leverages **OpenAI**, **ChromaDB**, **PostgreSQL**, and **Judge0** to provide adaptive, domain-specific interview simulations.
 
 ---
 
@@ -33,7 +33,7 @@ Built with a high-performance **FastAPI** backend and an engaging, presentation-
 - **Framework:** FastAPI, Python 3.11
 - **Database & ORM:** PostgreSQL, SQLAlchemy, Alembic migrations
 - **Vector Database:** ChromaDB
-- **AI & NLP:** Google Gemini API (`gemini-2.5-flash`), `sentence-transformers` (`all-MiniLM-L6-v2`), spaCy
+- **AI & NLP:** OpenAI API (`gpt-4.1-mini`), `sentence-transformers` (`all-MiniLM-L6-v2`), spaCy
 - **Code Execution:** Judge0 CE API (via HTTPX concurrent workers)
 
 ### Infrastructure
@@ -65,7 +65,7 @@ flowchart TD
     subgraph Storage["Data & External Services"]
         PG[(PostgreSQL)]
         Chroma[(ChromaDB)]
-        Gemini[Google Gemini API]
+        OpenAI[OpenAI API]
         Judge0[Judge0 API Engine]
     end
 
@@ -76,9 +76,9 @@ flowchart TD
     Dashboard --> API
 
     API --> AuthService --> PG
-    API --> QGen --> Gemini
+    API --> QGen --> OpenAI
     API --> RAGEval --> Chroma
-    RAGEval --> Gemini
+    RAGEval --> OpenAI
     API --> CodeEval --> Judge0
 ```
 
@@ -88,7 +88,7 @@ flowchart TD
 
 ### 1. Prerequisites
 - [Docker & Docker Compose](https://www.docker.com/) (required for full-stack containerized run)
-- API Keys: [Google Gemini API Key](https://aistudio.google.com/) & [Judge0 API Key](https://rapidapi.com/judge0-official/api/judge0-ce)
+- API Keys: [OpenAI API Key](https://platform.openai.com/api-keys) & [Judge0 API Key](https://rapidapi.com/judge0-official/api/judge0-ce)
 - *(Optional for local non-Docker development)*: [Node.js 22+](https://nodejs.org/) & [pnpm](https://pnpm.io/), [Python 3.11+](https://www.python.org/) & [Poetry](https://python-poetry.org/)
 
 ### 2. Clone the Repository
@@ -101,7 +101,7 @@ cd ai-interview-platform
 Run the entire stack (PostgreSQL, ChromaDB, FastAPI Backend, and Next.js Frontend) in one command:
 
 ```bash
-# Copy root environment template and add your GEMINI_API_KEY, JUDGE0_API_KEY, and SECRET_KEY
+# Copy root environment template and add your OPENAI_API_KEY, JUDGE0_API_KEY, and SECRET_KEY
 cp .env.example .env
 
 # Build and start all services (migrations, question seeding, and RAG ingestion run automatically)
@@ -148,7 +148,8 @@ Ensure your `backend/.env` file contains your credentials:
 ```env
 DATABASE_URL=postgresql://postgres:password@localhost:5432/interview_db
 SECRET_KEY=your_secret_key_here
-GEMINI_API_KEY=your_gemini_api_key_here
+OPENAI_API_KEY=your_openai_api_key_here
+OPENAI_MODEL=gpt-4.1-mini
 JUDGE0_API_KEY=your_rapidapi_judge0_key_here
 JUDGE0_BASE_URL=https://judge0-ce.p.rapidapi.com
 CHROMA_HOST=localhost
@@ -197,10 +198,10 @@ pnpm dev # or npm run dev
 
 ## ⚡ Performance & Reliability Optimizations
 
-- **Reasoning Model Token Budgeting:** Question generation and theory evaluation pass explicit `max_output_tokens=8192` and `response_mime_type="application/json"` to support `gemini-2.5-flash`'s internal thinking process without truncation.
+- **Structured JSON Output:** Question generation and theory evaluation pass explicit `max_completion_tokens` and `response_format={"type": "json_object"}` with `gpt-4.1-mini` for fast, reliable JSON generation without truncation.
 - **Concurrent Judge0 Execution:** All test cases for a submitted code solution run concurrently via `ThreadPoolExecutor`, collapsing test latency from $O(N)$ to $O(1)$.
 - **Combined Evaluation & Follow-Ups:** Theory grading and targeted follow-up questions are resolved in a unified LLM pipeline call.
-- **Pre-warmed AI Models:** SentenceTransformers, ChromaDB vector store, and Gemini clients are initialized on FastAPI startup (`lifespan`) to eliminate cold starts.
+- **Pre-warmed AI Models:** SentenceTransformers, ChromaDB vector store, and OpenAI client are initialized on FastAPI startup (`lifespan`) to eliminate cold starts.
 - **Connection Pooling:** Tuned SQLAlchemy connection pooling (`pool_size=10, max_overflow=20`) prevents socket exhaustion under concurrent session loads.
 
 ---
@@ -227,7 +228,7 @@ ai-interview-platform/
 │   │   ├── models/               # SQLAlchemy models (User, Attempt, Question, etc.)
 │   │   ├── routers/              # Route endpoints (auth, code, theory, resume, etc.)
 │   │   ├── schemas/              # Pydantic request & response validation schemas
-│   │   ├── services/             # Gemini client, Judge0 runner, RAG evaluator
+│   │   ├── services/             # OpenAI client, Judge0 runner, RAG evaluator
 │   │   ├── config.py             # Application settings & environment parsing
 │   │   ├── database.py           # Database engine & session setup
 │   │   └── main.py               # FastAPI application entrypoint & lifespan

@@ -37,7 +37,7 @@ flowchart TD
     subgraph DataServices["Data & External Services"]
         PG[(PostgreSQL 15)]
         Chroma[(ChromaDB Vector Store)]
-        Gemini[Google Gemini 2.5 Flash]
+        OpenAI[OpenAI API (gpt-4.1-mini)]
         Judge0[Judge0 CE Sandbox Engine]
     end
 
@@ -48,9 +48,9 @@ flowchart TD
     Dashboard --> API
 
     API --> AuthService --> PG
-    API --> QGen --> Gemini
+    API --> QGen --> OpenAI
     API --> RAGEval --> Chroma
-    RAGEval --> Gemini
+    RAGEval --> OpenAI
     API --> CodeEval --> Judge0
 ```
 
@@ -62,7 +62,7 @@ flowchart TD
 - **Web Framework:** FastAPI with synchronous route handlers executed across Starlette's threadpool.
 - **Relational Storage:** PostgreSQL managed via SQLAlchemy 2.0 ORM and Alembic schema migrations (`backend/migrations`).
 - **Vector Retrieval:** ChromaDB instance pre-indexed with domain-specific knowledge chunks (`dsa`, `oop`, `ml`, `react`) using `sentence-transformers` (`all-MiniLM-L6-v2`).
-- **Question Generation:** Gemini API batch generation producing 2 coding challenges and 3 conceptual theory questions tailored to selected domain or uploaded resume.
+- **Question Generation:** OpenAI API batch generation producing 2 coding challenges and 3 conceptual theory questions tailored to selected domain or uploaded resume.
 - **Code Execution:** Live Python execution powered by Judge0 CE sandbox running test cases concurrently via `ThreadPoolExecutor`.
 
 ### 2.2 Frontend (`/frontend`)

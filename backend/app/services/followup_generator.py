@@ -3,7 +3,7 @@ import re
 
 from typing import Any
 
-from app.services.gemini_client import call_gemini
+from app.services.openai_client import call_openai
 
 # Score thresholds
 NO_FOLLOWUP_THRESHOLD = 80    # excellent answer — no follow-up needed
@@ -68,7 +68,7 @@ def build_followup_prompt(
     """Build a targeted prompt based on specifically what was weak."""
 
     if weak_criteria:
-        # Describe each weak area with its explanation so Gemini
+        # Describe each weak area with its explanation so OpenAI
         # generates questions that directly target the gap
         weak_summary = "\n".join([
             f"- {w['criterion'].replace('_', ' ').title()} "
@@ -101,8 +101,8 @@ Generate exactly {count} follow-up question{"s" if count > 1 else ""} that:
 3. Cannot be answered with yes or no
 4. Progress from their answer rather than starting over
 
-Return only a JSON array of strings. No explanation, no markdown, no extra text:
-["question 1"{', "question 2"' if count > 1 else ""}]"""
+Return ONLY a valid JSON object with a "followups" key containing an array of strings. No explanation, no markdown, no extra text:
+{{"followups": ["question 1"{', "question 2"' if count > 1 else ""}]}}"""
 
 
 def generate_followup_questions(
@@ -134,22 +134,43 @@ def generate_followup_questions(
         count=count,
     )
 
-    # Step 4: Call Gemini
-    raw = call_gemini(
+    # Step 4: Call OpenAI
+    raw = call_openai(
         prompt,
-        max_output_tokens=4096,
-        response_mime_type="application/json",
+        max_tokens=2048,
+        json_mode=True,
     )
 
     # Step 5: Parse response
     try:
         clean = re.sub(r"```json|```", "", raw).strip()
-        start = clean.find("[")
-        end = clean.rfind("]")
-        if start != -1 and end != -1 and end > start:
-            clean = clean[start : end + 1]
+        try:
+            parsed = json.loads(clean)
+        except json.JSONDecodeError:
+            obj_start, obj_end = clean.find("{"), clean.rfind("}")
+            arr_start, arr_end = clean.find("["), clean.rfind("]")
 
-        questions = json.loads(clean)
+            has_obj = obj_start != -1 and obj_end > obj_start
+            has_arr = arr_start != -1 and arr_end > arr_start
+
+            if has_obj and (not has_arr or obj_start < arr_start):
+                clean = clean[obj_start : obj_end + 1]
+            elif has_arr:
+                clean = clean[arr_start : arr_end + 1]
+
+            parsed = json.loads(clean)
+
+        if isinstance(parsed, dict):
+            if isinstance(parsed.get("followups"), list):
+                questions = parsed["followups"]
+            else:
+                questions = next(
+                    (v for v in parsed.values() if isinstance(v, list)),
+                    [],
+                )
+        else:
+            questions = parsed
+
         if isinstance(questions, list):
             return [q for q in questions if isinstance(q, str)][:count]
     except (json.JSONDecodeError, ValueError):
